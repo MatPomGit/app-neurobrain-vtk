@@ -62,3 +62,10 @@ class NeuroBrainTests(unittest.TestCase):
             self.assertEqual(items[0]["volume_mm3"],27.)
             self.assertEqual(set(meshes),{17})
             self.assertEqual(image.shape,overlay.shape)
+
+    def test_construct_trame_ui(self):
+        from unittest.mock import patch
+        from app import main
+        with patch("sys.argv", ["app.py"]), patch("trame_server.core.Server.start") as start:
+            main()
+        self.assertEqual(start.call_args.kwargs["host"], "127.0.0.1")
