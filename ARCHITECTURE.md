@@ -1,27 +1,30 @@
-# Architektura aplikacji
+# Architektura NeuroBrain VTK
 
-**Stan: SCAFFOLD / NOT_DEFINED.** Szablon nie zawiera gotowego produktu. Referencyjne CLI generuje dane syntetyczne i nie jest adapterem sprzętowym.
+Stan: pierwsza implementacja, NOT_VERIFIED. Modularny monolit, pojedynczy lokalny użytkownik. Python + Trame Vue3 + VTK.js. Bez FastAPI, baz danych i własnych modeli. Bez PyVista w pierwszej implementacji: bezpośredni VTK eliminuje zbędny wrapper. Źródła MRI pozostają lokalne; przeglądarka dostaje geometrię i obrazy przez loopback.
 
-## Kontekst i cel
+```mermaid
+flowchart TD
+ A[MRI NIfTI lub DICOM] --> B[imaging]
+ B --> C[SynthSeg lub maska użytkownika]
+ C --> D[pipeline]
+ D --> E[geometry: natywne siatki i morfometria]
+ D --> F[slices: RAS MPR i maska]
+ E --> G[Trame VTK.js]
+ F --> G
+```
 
-Po utworzeniu `app-*` opisz rzeczywistego użytkownika, najważniejszy przypadek użycia, ograniczenia systemu i odpowiedzialność repozytorium. Zapisz konkretne systemy zewnętrzne i interfejsy tylko po ich wdrożeniu lub jednoznacznie oznacz je jako planowane.
+| Moduł | Odpowiedzialność |
+|---|---|
+| src/web/neurobrain/imaging.py | Walidacja NIfTI, dcm2niix, affine i resampling |
+| segmentation.py | Adapter zewnętrznego mri_synthseg, CPU/GPU, robust |
+| geometry.py | Flying Edges, transformacja affine, pole, decymacja |
+| labels.py | Wybrane etykiety aseg, PL/EN, grupy |
+| pipeline.py | Jedno zadanie w lokalnym katalogu tymczasowym |
+| slices.py | Przekroje PNG z nakładkami |
+| src/web/app.py | UI i stan wizualizacji, praca asynchroniczna |
 
-## Kanoniczne granice
+Kontrakty: [docs/contracts.md](docs/contracts.md). Długie zadanie działa w wątku, UI blokuje ponowne rozpoczęcie i prezentuje status nieoznaczony procentowo. Brak trwałego cache, anulowania, historii sesji i eksportu. Przechowywanie w pamięci, pliki tymczasowe usuwane po zakończeniu zadania. Dane DICOM i NIfTI wciąż mogą identyfikować pacjenta; konwersja bez sidecar nie stanowi anonimizacji.
 
-- **Source of truth:** to repozytorium posiada kod aplikacji i publiczne kontrakty.
-- **Upstream:** zależności muszą mieć wersjonowane wydania, lockfile lub przypięty SHA/digest, w zakresie obsługiwanym przez dany ekosystem.
-- **Downstream:** `msc-*` i inne odbiorniki korzystają ze stabilnego wydania lub ustalonego SHA, a nie z kopii źródła.
-- **Platformy:** jedna stała gałąź `main`; kod w `src/desktop/`, `src/android/`, `src/web/` zależnie od potrzeb; `src/common/` opcjonalnie.
-- **Moduły:** adaptery sprzętowe, UI/rendering, I/O i logika domenowa są rozdzielane, gdy powstają takie komponenty.
-- **Dane:** eksport jest wersjonowany przez [config/events.schema.json](config/events.schema.json), a faktyczne przepływy wymagają oceny prywatności.
-- **Odtwarzalność:** dokumentuj środowisko, konfigurację, jednostki, zależności oraz wynik rzeczywistych testów.
+Plan: wybór serii DICOM, kontrola QC, hierarchia atlasowa, parcelacja, synchronizacja kursora i pickingu 3D, clipping, kolory indywidualne, eksport, metryki walidacji, provenance i wersjonowany cache. Brak deklaracji klinicznych.
 
-## Dokumentacja powiązana
-
-Szczegółowe źródła prawdy: [komponenty](docs/architecture/components.md), [przepływy danych](docs/architecture/data-flow.md), [topologia](docs/architecture/deployment.md), [model zagrożeń](docs/security/threat-model.md) i [ADR](docs/adr/README.md). Właściciel kontraktu i decyzje nie powinny być powielane w wielu dokumentach.
-
-**Przy pierwszej implementacji:** zastąp stan `NOT_DEFINED` diagramem aktualnych granic (np. C4 Context/Container), opisz rzeczywiste komponenty i ich źródła, wskaż kontrakty i testy. Nie przedstawiaj planu jako działającego środowiska. Zmiany architektury i dokumentacji wprowadzaj w tym samym PR. Limity: [standard dokumentacji](docs/documentation.md).
-
-## Minimalny opis docelowy
-
-Utrzymuj cel, granice, tabelę rzeczywistych modułów z lokalizacją w `src/`, kontrakty i zależności, prosty diagram przepływu (tekst lub Mermaid), platformy, wdrożenie i ograniczenia. Rozdziel plan od implementacji i odsyłaj do `docs/architecture/` oraz ADR. Przy zmianie architektury aktualizuj dokument w tym samym PR i wskaż testy kontraktów. Nie twórz warstw bez potrzeby. Limit: 12 000 znaków Unicode.
+Testy syntetyczne: tests/test_neurobrain_runtime.py. Patrz [runbook](docs/runbook.md), [roadmapa](ROADMAP.md) i [model zagrożeń](docs/security/threat-model.md).

@@ -1,0 +1,8 @@
+numpy==2.3.5
+scipy==1.17.0
+nibabel==5.3.2
+vtk==9.6.2
+trame==3.13.2
+trame-vtk==2.11.13
+trame-vuetify==3.2.2
+pillow==12.3.0
