@@ -37,6 +37,7 @@ def main(*, open_browser=True):
     running = False
     state.update(dict(source="", mask="", cpu=True, robust=False, parc=False, confirm=False, aseg=False,
         busy=False, status="Wskaż lokalny plik lub katalog MRI", structures=[], selected=[], groups=[], search="",
+        atlas_mode=False, atlas_template="", atlas_mask="", atlas_lut="", atlas_confirm=False, provenance="",
         opacity=1.0, alpha=.35, qc="Brak wyniku", ix=0, iy=0, iz=0, nx=0, ny=0, nz=0, sx="", sy="", sz="", position=""))
 
     def refresh():
@@ -107,6 +108,8 @@ def main(*, open_browser=True):
             state.search = ""
             state.sx = state.sy = state.sz = state.position = ""
             state.source = state.mask = ""
+            state.atlas_template = state.atlas_mask = state.atlas_lut = state.provenance = ""
+            state.atlas_mode = state.atlas_confirm = False
             state.ix = state.iy = state.iz = state.nx = state.ny = state.nz = 0
             state.qc = "Brak wyniku"
             state.status = "Sesja wyczyszczona"
@@ -123,10 +126,16 @@ def main(*, open_browser=True):
         state.flush()
         try:
             report = {}
+            use_atlas = state.atlas_mode is True
+            if use_atlas and (not state.atlas_template or not state.atlas_mask or state.atlas_confirm is not True):
+                raise ValueError("Brak wymaganych pól atlasu")
             data,labels,affine,items,meshes = await asyncio.to_thread(
-                prepare,state.source,state.mask,cpu=state.cpu is True,robust=state.robust is True,parc=state.parc is True,
+                prepare,state.source,"" if use_atlas else state.mask,cpu=state.cpu is True,robust=state.robust is True,parc=state.parc is True,
                 confirm_alignment=state.confirm is True,aseg=state.aseg is True,
-                cancel=cancel,report=report)
+                cancel=cancel,report=report,
+                atlas_template=state.atlas_template if use_atlas else "",
+                atlas_mask=state.atlas_mask if use_atlas else "",
+                atlas_lut=state.atlas_lut if use_atlas else "", atlas_confirm=state.atlas_confirm is True)
             if cancel.is_set():
                 raise Cancelled("Anulowano zadanie")
             bounds = await asyncio.to_thread(window_bounds, data)
@@ -162,6 +171,10 @@ def main(*, open_browser=True):
                 state.qc = ("QC silnika (bez progu akceptacji): " +
                             ", ".join(f"{key}: {value:.3f}" for key,value in scores.items())
                             if scores else "QC: brak dostępnych ocen silnika")
+                state.provenance = {"registered_atlas": "Atlas po rejestracji — nie segmentacja osobnicza. Objętości i pola dotyczą zdeformowanych ROI.", "model_prediction": "Predykcja modelu", "imported_mask": "Maska importowana"}.get(report.get("provenance"), "")
+                if use_atlas:
+                    lost = report.get("lost_labels", [])
+                    state.qc = "ANTsPy SyN: wymagane wzrokowe QC; utracone ID: " + (", ".join(map(str, lost)) if lost else "brak")
                 state.status=f"Gotowe: {len(items)} etykiet. Wynik wymaga kontroli neuroanatomicznej."
             refresh()
             reset_camera()
@@ -181,22 +194,30 @@ def main(*, open_browser=True):
         with layout.content:
             with v.VContainer(fluid=True):
                 v.VTextField(label="Lokalna ścieżka MRI (.nii/.nii.gz lub katalog DICOM)",v_model=("source",),disabled=("busy",))
-                v.VTextField(label="Opcjonalna maska NIfTI (puste = SynthSeg)",v_model=("mask",),disabled=("busy",))
+                v.VCheckbox(label="Tryb atlasu (ANTsPy)",v_model=("atlas_mode",),disabled=("busy",))
+                with html.Div(v_show=("atlas_mode",)):
+                    v.VTextField(label="Obraz referencyjny atlasu T1",v_model=("atlas_template",),disabled=("busy",))
+                    v.VTextField(label="Maska atlasu NIfTI",v_model=("atlas_mask",),disabled=("busy",))
+                    v.VTextField(label="Słownik atlasu JSON (opcjonalny)",v_model=("atlas_lut",),disabled=("busy",))
+                    v.VCheckbox(label="Potwierdzam zgodną parę atlas/template i prawo do użycia",v_model=("atlas_confirm",),disabled=("busy",))
+                    html.Div("Atlas po rejestracji nie stanowi segmentacji indywidualnej. Oceń zgodność na przekrojach.")
+                v.VTextField(label="Opcjonalna maska NIfTI (puste = SynthSeg)",v_model=("mask",),disabled=("busy || atlas_mode",))
                 with v.VRow(dense=True):
                     with v.VCol():
-                        v.VCheckbox(label="CPU",v_model=("cpu",),disabled=("busy",))
+                        v.VCheckbox(label="CPU",v_model=("cpu",),disabled=("busy || atlas_mode",))
                     with v.VCol():
-                        v.VCheckbox(label="Robust",v_model=("robust",),disabled=("busy",))
+                        v.VCheckbox(label="Robust",v_model=("robust",),disabled=("busy || atlas_mode",))
                     with v.VCol():
-                        v.VCheckbox(label="Potwierdzam wspólną przestrzeń maski",v_model=("confirm",),disabled=("busy",))
+                        v.VCheckbox(label="Potwierdzam wspólną przestrzeń maski",v_model=("confirm",),disabled=("busy || atlas_mode",))
                     with v.VCol():
-                        v.VCheckbox(label="Maska z etykietami FreeSurfer aseg/aparc",v_model=("aseg",),disabled=("busy",))
-                v.VCheckbox(label="Parcelacja korowa SynthSeg (opcja --parc)",v_model=("parc",),disabled=("busy",))
+                        v.VCheckbox(label="Maska z etykietami FreeSurfer aseg/aparc",v_model=("aseg",),disabled=("busy || atlas_mode",))
+                v.VCheckbox(label="Parcelacja korowa SynthSeg (opcja --parc)",v_model=("parc",),disabled=("busy || atlas_mode",))
                 v.VBtn("Import / segmentacja",click=run_job,disabled=("busy",))
                 v.VBtn("Anuluj",click=cancel_job,disabled=("!busy",))
                 v.VBtn("Wyczyść sesję",click=clear_session,disabled=("busy",))
                 v.VProgressLinear(indeterminate=True,v_show=("busy",))
                 html.Div("{{ status }}")
+                html.Div("{{ provenance }}")
                 html.Div("{{ qc }}")
                 with v.VRow():
                     with v.VCol(cols=4):

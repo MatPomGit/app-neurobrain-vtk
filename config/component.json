@@ -26,7 +26,8 @@
   "repository_url": "https://github.com/MatPomGit/app-neurobrain-vtk",
   "documentation_url": "https://github.com/MatPomGit/app-neurobrain-vtk/blob/main/README.md",
   "dependency_lockfiles": [
-    "requirements-runtime.txt"
+    "requirements-runtime.txt",
+    "requirements-atlas.txt"
   ],
   "consumers": [],
   "related_msc_repositories": []

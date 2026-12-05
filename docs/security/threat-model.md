@@ -7,3 +7,5 @@ Kontrole: ograniczenie liczby wokseli i etykiet; subprocess z listą argumentów
 E4: wejście ograniczone do jawnego katalogu danych (domyślnie katalog domowy), bez ścieżek względnych; limity rozmiaru i sceny, anulowanie grupy procesu oraz czyszczenie stanu. To nie jest izolacja systemowa ani autoryzacja WebSocket. Dane identyfikowalne pozostają niedopuszczone do czasu kontroli bezpieczeństwa.
 
 Kontrola drzewa DICOM przed konwersją odrzuca dowiązania, pliki specjalne oraz nadmierny rozmiar i liczbę wpisów. Nie zabezpiecza przed równoczesną podmianą plików przez lokalny proces (TOCTOU); źródło musi pozostawać stabilne i zaufane.
+
+Tryb atlasu: wszystkie trzy ścieżki pod NEUROBRAIN_DATA_ROOT; słownik JSON ograniczony rozmiarem i walidowany. Interpreter z konfiguracji lokalnej, nie z UI. Worker dostaje kopie NIfTI w prywatnym tmp, bez oryginalnych nagłówków i nazw, ograniczenie czasu i anulowanie. Brak trwałego archiwum transformacji, ograniczenie pamięci systemowej i audyt izolacji nadal otwarte.
