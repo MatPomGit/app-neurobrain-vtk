@@ -70,7 +70,7 @@ def read_qc(path):
         return {}
 
 
-def synthseg(source, workspace, *, cpu=True, robust=False, threads=4, cancel=None, report=None):
+def synthseg(source, workspace, *, cpu=True, robust=False, parc=False, threads=4, cancel=None, report=None):
     exe = shutil.which("mri_synthseg")
     if not exe:
         raise RuntimeError("Brak mri_synthseg. Zainstaluj FreeSurfer i skonfiguruj środowisko.")
@@ -83,10 +83,12 @@ def synthseg(source, workspace, *, cpu=True, robust=False, threads=4, cancel=Non
         command.append("--cpu")
     if robust:
         command.append("--robust")
+    if parc:
+        command.append("--parc")
     run_tool(command, 7200, cancel)
     if not output.is_file():
         raise RuntimeError("SynthSeg nie zwrócił maski")
     if report is not None:
         report.update(qc=read_qc(workspace / "qc.csv"), backend="CPU" if cpu else "GPU",
-                      robust=bool(robust), engine="SynthSeg (wersja niezweryfikowana)")
+                      robust=bool(robust), parc=bool(parc), engine="SynthSeg (wersja niezweryfikowana)")
     return output

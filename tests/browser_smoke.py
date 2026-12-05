@@ -22,7 +22,7 @@ def phantom(root):
     data = np.sum(xyz, axis=0).astype(np.float32)
     labels = np.zeros(shape, dtype=np.uint16)
     labels[5:12, 6:18, 6:18] = 17
-    labels[13:19, 6:18, 6:18] = 53
+    labels[13:19, 6:18, 6:18] = 2024
     paths = [root / "image.nii.gz", root / "mask.nii.gz"]
     for path, array in zip(paths, (data, labels)):
         img = nib.Nifti1Image(array, np.eye(4))
@@ -64,12 +64,27 @@ def main():
                     page.goto(url)
                     page.get_by_label("Lokalna ścieżka MRI", exact=False).fill(str(source))
                     page.get_by_label("Opcjonalna maska NIfTI", exact=False).fill(str(mask))
-                    page.get_by_label("Maska z etykietami FreeSurfer aseg").check()
+                    page.get_by_label("Maska z etykietami FreeSurfer aseg/aparc").check()
                     page.get_by_role("button", name="Import / segmentacja").click()
                     expect(page.get_by_text("Gotowe: 2 etykiet", exact=False)).to_be_visible(timeout=60_000)
                     expect(page.get_by_text("Hipokamp", exact=False).first).to_be_visible()
                     expect(page.locator('img[src^="data:image/png;base64,"]')).to_have_count(3)
                     page.wait_for_function("""() => [...document.querySelectorAll('img[src^="data:image/png;base64,"]')].every(i => i.complete && i.naturalWidth > 0)""")
+                    expect(page.get_by_text("Zakręt przedśrodkowy", exact=False).first).to_be_visible()
+                    search = page.get_by_label("Szukaj struktury PL/EN lub ID").and_(page.locator("input"))
+                    search.fill("2024")
+                    expect(page.get_by_text("Hipokamp", exact=False).first).not_to_be_visible()
+                    expect(page.get_by_text("Zakręt przedśrodkowy", exact=False).first).to_be_visible()
+                    search.fill("")
+                    expect(page.get_by_text("Hipokamp", exact=False).first).to_be_visible()
+                    right = page.locator("details").filter(has=page.get_by_text("Prawa", exact=True))
+                    right.get_by_role("button", name="Izoluj grupę", exact=True).click()
+                    expect(page.get_by_label("Hipokamp", exact=False).and_(page.locator("input[type=checkbox]"))).not_to_be_checked()
+                    expect(page.get_by_label("Zakręt przedśrodkowy", exact=False).and_(page.locator("input[type=checkbox]"))).to_be_checked()
+                    right.get_by_role("button", name="Przełącz grupę", exact=True).click()
+                    expect(page.get_by_label("Zakręt przedśrodkowy", exact=False).and_(page.locator("input[type=checkbox]"))).not_to_be_checked()
+                    page.get_by_role("button", name="Wszystkie", exact=True).click()
+                    expect(page.get_by_label("Hipokamp", exact=False).and_(page.locator("input[type=checkbox]"))).to_be_checked()
                     canvas = page.locator("canvas").first
                     expect(canvas).to_be_visible()
                     page.get_by_role("button", name="Reset widoku").click()
