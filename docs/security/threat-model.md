@@ -1,18 +1,9 @@
-# Model zagrożeń aplikacji
+# Model zagrożeń NeuroBrain VTK
 
-**Ocena ryzyka: NOT_ASSESSED.** To lista obowiązkowych obszarów analizy, nie potwierdzenie zabezpieczeń. Decyzję architektoniczną dotyczącą granic bezpieczeństwa dokumentuje [ADR-0002](../adr/0002-security-boundaries.md).
+Stan: projekt kontroli i częściowa implementacja; brak niezależnej weryfikacji. Dane MRI, maski i geometria mogą być danymi osobowymi (również geometria twarzy). Nie dodawaj ich do Git, artefaktów CI ani publicznych raportów. Aplikacja dla jednego zaufanego użytkownika lokalnego, bez uwierzytelniania; bind 127.0.0.1, bez reverse proxy. Nie używaj na współdzielonym komputerze bez izolacji konta. Ścieżki w UI dają dostęp do plików czytelnych dla procesu. Brak gwarancji ochrony przed innymi lokalnymi procesami lub złośliwą stroną; konieczny przegląd origin/WebSocket przed pracą z danymi identyfikowalnymi. Aplikacja nie wysyła MRI do API; zależności są instalowane osobno.
 
-## Minimalna analiza po rozpoczęciu implementacji
+Kontrole: ograniczenie liczby wokseli i etykiet; subprocess z listą argumentów, bez shell; timeout, brak surowych logów; prywatny katalog tymczasowy; brak automatycznego pobierania modeli. Kontrola PHI DICOM, defacing, limity RAM/VRAM, obsługa awarii, przegląd licencji i testy sieciowe nadal wymagane. Nie używać klinicznie.
 
-Dla każdej faktycznej granicy zaufania, zasobu i przepływu z [data-flow](../architecture/data-flow.md) opisz zagrożenie, scenariusz ataku, prawdopodobieństwo, skutek, kontrolę i dowód jej działania. Oznacz jako `NOT_APPLICABLE` tylko uzasadnione pominięcia.
+E4: wejście ograniczone do jawnego katalogu danych (domyślnie katalog domowy), bez ścieżek względnych; limity rozmiaru i sceny, anulowanie grupy procesu oraz czyszczenie stanu. To nie jest izolacja systemowa ani autoryzacja WebSocket. Dane identyfikowalne pozostają niedopuszczone do czasu kontroli bezpieczeństwa.
 
-| Obszar | Pytanie do zweryfikowania | Status szablonu |
-| --- | --- | --- |
-| Tożsamość i dostęp | Czy użytkownicy/usługi mogą podszyć się pod inne podmioty? | NOT_ASSESSED |
-| Wejście i eksport | Czy zewnętrzne dane mogą spowodować nieprawidłowy stan lub wyciek? | NOT_ASSESSED |
-| Zależności | Czy paczki/SDK mają zweryfikowane wersje, licencje i pochodzenie? | NOT_ASSESSED |
-| Poufność i prywatność | Czy dane trafiają wyłącznie do uprawnionych odbiorców? | NOT_ASSESSED |
-| Odporność | Czy przerwanie procesu, sieci lub urządzenia pozostawia spójne dane? | NOT_ASSESSED |
-| Publikacja | Czy pakiet, log i artefakt wydania nie ujawniają prywatnych informacji? | NOT_ASSESSED |
-
-Przed przetwarzaniem danych rzeczywistych i przed wydaniem przeprowadź ocenę adekwatną do konkretnej aplikacji. Wpisz wyniki testów oraz ryzyka rezydualne do PR i powiąż z [SECURITY.md](../../SECURITY.md) i [Prywatnością](../privacy.md). Nie uznawaj listy kontrolnej za zakończony audyt.
+Kontrola drzewa DICOM przed konwersją odrzuca dowiązania, pliki specjalne oraz nadmierny rozmiar i liczbę wpisów. Nie zabezpiecza przed równoczesną podmianą plików przez lokalny proces (TOCTOU); źródło musi pozostawać stabilne i zaufane.

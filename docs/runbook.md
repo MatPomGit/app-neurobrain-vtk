@@ -1,18 +1,13 @@
-# Instrukcja operacyjna (runbook)
+# Runbook
 
-**Stan: NOT_CONFIGURED.** Ten plik nie opisuje działającego serwisu ani dostępu do hosta.
+Linux x86_64, Python 3.12. Uruchom python run.py; launcher tworzy .venv i instaluje przypięte zależności bez sudo. Użyj lokalnej przeglądarki na 127.0.0.1:8080. Zakończ serwer Ctrl+C. Nie używaj tuneli, proxy publicznego ani hosta 0.0.0.0.
 
-## Po pierwszym uruchomieniu aplikacji
+Przed automatyczną segmentacją sprawdź licencję i lokalną instalację FreeSurfer oraz dostępność mri_synthseg w PATH. Dla DICOM zainstaluj dcm2niix. Wybierz katalog jednej serii; wiele wyników konwersji powoduje odrzucenie. Dane wejściowe nie są zmieniane. Maskę spoza MRI wolno resamplować tylko po potwierdzeniu wspólnego układu fizycznego; resampling nie jest rejestracją.
 
-Podaj zweryfikowane polecenia instalacji, uruchomienia i zatrzymania **jedynie na posiadanym lub zatwierdzonym środowisku**, identyfikator wersji, porty i logi bez danych wrażliwych. Opisz kryteria zdrowia aplikacji, typowe objawy usterek, diagnostykę tylko do odczytu, sposób backupu/odtworzenia, rollback, aktualizację zależności i właściciela kontaktu. Jeśli program jest aplikacją lokalną, nie twórz fikcyjnej procedury usługi systemowej.
+Testy: po uruchomieniu środowiska .venv/bin/python -m unittest discover -s tests -p test_neurobrain_runtime.py -v. Status NOT_RUN do czasu rzeczywistego wykonania na HEAD. Brak FreeSurfer oznacza brak automatycznej segmentacji, nie zastępuj jej danymi fikcyjnymi. Błędy wejścia są raportowane w UI; nie kopiuj ścieżek i danych do Issues. Po awarii procesu sprawdź własne katalogi tymczasowe neurobrain-* i usuń je dopiero po upewnieniu się, że nie należą do aktywnego zadania. Nie usuwaj danych źródłowych.
 
-Przed każdą operacją modyfikującą środowisko sprawdź uprawnienia, właściwy SHA, izolację, możliwe działania uboczne i dostępność zasobów. Nie przerywaj obliczeń innych osób i nie udostępniaj prywatnych logów. Brak środowiska oznacza `NOT_RUN`.
+Rollback: zamknij serwer i wróć do poprzedniego zatwierdzonego commitu; .venv można odtworzyć z manifestu po zabezpieczeniu danych. Brak publikacji i automatycznego wydania.
 
-Zobacz [instalację](installation.md), [wdrożenie](architecture/deployment.md), [wydania](releases.md) i [obsługę incydentów](security/incident-response.md).
+Wejście: bezwzględna ścieżka pod katalogiem domowym lub pod jawnym NEUROBRAIN_DATA_ROOT; nie wskazuj całego katalogu głównego danych. Limity prototypu: 512 na oś, 256³ wokseli, 256 etykiet, 1 mln wielokątów sceny; złożone powierzchnie mogą zostać odrzucone. QC pokazuje wyniki silnika bez progów akceptacji. Anuluj zatrzymuje lokalny proces narzędzia lub kończy etap obliczeniowy kooperacyjnie. Wyczyść sesję usuwa stan aplikacji, nie pliki źródłowe. Do czasu testu origin/WebSocket i izolacji używaj tylko danych syntetycznych lub legalnych nieidentyfikowalnych danych. 
 
-## Uruchamianie Python
-
-`python run.py` tworzy lokalne `.venv`, instaluje zależności runtime z przypiętych manifestów (jeżeli są zadeklarowane) i przekazuje argumenty aplikacji. Kolejny start nie instaluje ponownie niezmienionych zależności. W szablonie dostosuj `ENTRY` i `REQUIREMENTS` do aplikacji. Python 3.11+, ewentualnie Git i dostęp do źródeł pakietów, pozostają wymaganiami wstępnymi. Przy awarii napraw przyczynę i ponów start; nie instaluj globalnie. Do czystego odtworzenia użyj nowego checkoutu lub odtwórz wyłącznie lokalne `.venv` po zabezpieczeniu danych.
-
-
-Linux: uruchom `run.sh` dwuklikiem (jeśli menedżer plików wykonuje skrypty) albo `./run.sh` w terminalu. Skrypt ma prawo wykonywania w Git i deleguje do `run.py`; argumenty CLI są przekazywane bez zmian. Jeśli menedżer otwiera tekst, wybierz Uruchom lub uruchom w terminalu.
+Katalog DICOM: maksymalnie 20 000 wpisów i 4 GiB plików; bez dowiązań w drzewie i plików specjalnych. Nie modyfikuj katalogu podczas konwersji. Smoke Chromium (wyłącznie izolowane środowisko testowe): zainstaluj requirements-ci.txt, uruchom python -m playwright install chromium i python tests/browser_smoke.py. Test tworzy fantom w tmp, uruchamia rzeczywisty serwer i przeglądarkę, sprawdza MPR/VTK i czyszczenie, bez zapisu screenshotów i artefaktów.

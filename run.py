@@ -7,8 +7,8 @@ import sys
 import venv
 
 ROOT = Path(__file__).resolve().parent
-REQUIREMENTS = ()  # Add versioned runtime manifests, never requirements-ci.txt.
-ENTRY = "src/desktop/example_cli.py"
+REQUIREMENTS = ("requirements-runtime.txt",)
+ENTRY = "src/web/app.py"
 
 
 def ensure_environment(root, manifests):
