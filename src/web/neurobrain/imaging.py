@@ -1,19 +1,21 @@
 """Volume geometry and explicit label alignment; all physical coordinates are RAS mm."""
 from pathlib import Path
 import shutil
-import subprocess
+from .segmentation import run_tool
+from scipy.ndimage import affine_transform
 import numpy as np
 import nibabel as nib
 from nibabel.processing import resample_from_to, resample_to_output
 
-MAX_VOXELS = 256**3 * 4
+MAX_VOXELS = 256**3
+MAX_AXIS = 512
 
 def load_volume(path, *, labels=False):
     path = Path(path)
     if not path.name.lower().endswith((".nii", ".nii.gz")):
         raise ValueError("Wymagany NIfTI .nii lub .nii.gz")
     img = nib.load(str(path))
-    if len(img.shape) != 3 or min(img.shape) < 2 or np.prod(img.shape, dtype=np.int64) > MAX_VOXELS:
+    if len(img.shape) != 3 or min(img.shape) < 2 or max(img.shape) > MAX_AXIS or np.prod(img.shape, dtype=np.int64) > MAX_VOXELS:
         raise ValueError("Nieobsługiwany rozmiar lub wymiar obrazu")
     if img.header.get_xyzt_units()[0] != "mm":
         raise ValueError("Jednostka przestrzenna NIfTI musi być mm")
@@ -37,19 +39,15 @@ def load_volume(path, *, labels=False):
     result.header.set_xyzt_units("mm")
     return result
 
-def convert_dicom(directory, workspace):
+def convert_dicom(directory, workspace, cancel=None):
     """Only one converted volume is accepted; no implicit selection."""
     exe = shutil.which("dcm2niix")
     if not exe:
         raise RuntimeError("Zainstaluj lokalnie dcm2niix")
     target = Path(workspace) / "dicom"
     target.mkdir(mode=0o700)
-    try:
-        subprocess.run([exe, "-b", "n", "-z", "y", "-f", "image_%s",
-                        "-o", str(target), str(directory)], check=True,
-                       stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=600)
-    except (subprocess.SubprocessError, OSError):
-        raise RuntimeError("Konwersja DICOM nie powiodła się") from None
+    run_tool([exe, "-b", "n", "-z", "y", "-f", "image_%s",
+              "-o", str(target), str(directory)], 600, cancel)
     outputs = list(target.glob("*.nii*"))
     if len(outputs) != 1:
         raise ValueError("Wskaż katalog zawierający dokładnie jedną serię MRI")
@@ -64,7 +62,8 @@ def display_grid(image):
     zooms = np.linalg.norm(a, axis=0)
     corners = np.array(np.meshgrid(*[(0, n-1) for n in image.shape], indexing="ij")).reshape(3,-1).T
     world = nib.affines.apply_affine(image.affine, corners)
-    if np.prod(np.ceil(np.ptp(world, axis=0) / zooms) + 2) > MAX_VOXELS:
+    extent = np.ceil(np.ptp(world, axis=0) / zooms) + 2
+    if np.max(extent) > MAX_AXIS or np.prod(extent) > MAX_VOXELS:
         raise ValueError("Zbyt duża siatka wyświetlania")
     return resample_to_output(image, voxel_sizes=zooms, order=1)
 
@@ -82,3 +81,19 @@ def label_volumes(labels):
     values, counts = np.unique(np.asarray(labels.dataobj), return_counts=True)
     voxel_mm3 = abs(float(np.linalg.det(labels.affine[:3, :3])))
     return {int(v): float(c * voxel_mm3) for v, c in zip(values, counts) if v}
+
+def validate_coverage(labels, image, aligned):
+    """Reject foreground outside MRI voxel support and labels lost on resampling."""
+    data = np.asarray(labels.dataobj)
+    if labels.shape != image.shape or not np.allclose(labels.affine, image.affine, atol=1e-4, rtol=0):
+        mapping = np.linalg.solve(image.affine, labels.affine)
+        support = affine_transform(np.ones(image.shape, dtype=np.uint8),
+                                   mapping[:3, :3], offset=mapping[:3, 3],
+                                   output_shape=labels.shape, order=0,
+                                   mode="grid-constant", cval=0, prefilter=False)
+        foreground = data != 0
+        if np.any(foreground & (support == 0)):
+            raise ValueError("Maska wykracza poza pole MRI; sprawdź rejestrację")
+    native_ids = set(np.unique(data)) - {0}
+    if not native_ids.issubset(set(np.unique(aligned))):
+        raise ValueError("Utrata etykiet podczas dopasowania maski")

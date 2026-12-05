@@ -23,8 +23,8 @@ flowchart TD
 | slices.py | Przekroje PNG z nakładkami |
 | src/web/app.py | UI i stan wizualizacji, praca asynchroniczna |
 
-Kontrakty: [docs/contracts.md](docs/contracts.md). Długie zadanie działa w wątku, UI blokuje ponowne rozpoczęcie i prezentuje status nieoznaczony procentowo. Brak trwałego cache, anulowania, historii sesji i eksportu. Przechowywanie w pamięci, pliki tymczasowe usuwane po zakończeniu zadania. Dane DICOM i NIfTI wciąż mogą identyfikować pacjenta; konwersja bez sidecar nie stanowi anonimizacji.
+Kontrakty: [docs/contracts.md](docs/contracts.md). Długie zadanie działa w wątku, UI blokuje ponowne rozpoczęcie i prezentuje status nieoznaczony procentowo. Anulowanie kooperacyjne z zatrzymaniem grupy procesu zewnętrznego; cache aktualnych przekrojów i kontrola budżetu sceny. Brak trwałego cache, historii sesji i eksportu. Przechowywanie w pamięci, pliki tymczasowe usuwane po zakończeniu zadania. Dane DICOM i NIfTI wciąż mogą identyfikować pacjenta; konwersja bez sidecar nie stanowi anonimizacji.
 
-Plan: wybór serii DICOM, kontrola QC, hierarchia atlasowa, parcelacja, synchronizacja kursora i pickingu 3D, clipping, kolory indywidualne, eksport, metryki walidacji, provenance i wersjonowany cache. Brak deklaracji klinicznych.
+Plan: wybór serii DICOM, pełna interpretacja QC, hierarchia atlasowa, parcelacja, synchronizacja kursora i pickingu 3D, clipping, kolory indywidualne, eksport, metryki walidacji, provenance i wersjonowany cache. Brak deklaracji klinicznych.
 
 Testy syntetyczne: tests/test_neurobrain_runtime.py. Patrz [runbook](docs/runbook.md), [roadmapa](ROADMAP.md) i [model zagrożeń](docs/security/threat-model.md).

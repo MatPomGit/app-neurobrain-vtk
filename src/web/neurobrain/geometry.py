@@ -4,13 +4,20 @@ import vtk
 from vtk.util.numpy_support import numpy_to_vtk
 
 def mesh_for_label(data, affine, label):
-    indices = np.where(data == label)
-    if not indices[0].size or label == 0:
+    selected = data == label
+    if not selected.any() or label == 0:
         raise ValueError("Pusta etykieta")
-    low = np.array([a.min() for a in indices])
-    high = np.array([a.max()+1 for a in indices])
+    bounds = [np.flatnonzero(selected.any(axis=tuple(a for a in range(3) if a != axis)))
+              for axis in range(3)]
+    low = np.array([a[0] for a in bounds])
+    high = np.array([a[-1]+1 for a in bounds])
     region = tuple(slice(a,b) for a,b in zip(low,high))
-    binary = np.pad((data[region] == label).astype(np.uint8), 1)
+    binary = np.pad(selected[region].astype(np.uint8), 1)
+    del selected
+    # A conservative bound before VTK allocates surface data.
+    crossings = sum(np.count_nonzero(np.diff(binary, axis=axis)) for axis in range(3))
+    if crossings > 750_000:
+        raise ValueError("Zbyt złożona powierzchnia etykiety")
     image = vtk.vtkImageData()
     image.SetDimensions(*binary.shape)
     image.SetOrigin(*(low-1).astype(float))
