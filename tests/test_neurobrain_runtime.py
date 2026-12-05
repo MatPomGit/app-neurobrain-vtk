@@ -206,3 +206,29 @@ class NeuroBrainTests(unittest.TestCase):
                         os.kill(pid, 0)
                 finally:
                     event.set()
+
+    def test_cortical_dictionary_and_hierarchy(self):
+        from neurobrain.labels import structure, hierarchy, CORTEX
+        self.assertEqual(len(CORTEX), 34)
+        items = [structure(label, True) for label in (17, 1024, 2024, 1035, 1004, 65535)]
+        self.assertEqual(items[1]["group"], "Lewa")
+        self.assertEqual(items[2]["group"], "Prawa")
+        self.assertEqual(items[1]["region"], "Czołowy")
+        self.assertEqual(items[3]["region"], "Wyspa")
+        self.assertEqual(items[4]["scheme"], "unknown")
+        self.assertEqual(structure(1024)["scheme"], "unknown")
+        groups = hierarchy(items)
+        self.assertEqual(sorted(i for g in groups for i in g["ids"]), sorted(s["id"] for s in items))
+        self.assertEqual(sorted(i for g in groups for r in g["regions"] for i in r["ids"]),
+                         sorted(s["id"] for s in items))
+
+    def test_synthseg_parc_flag(self):
+        from unittest.mock import patch
+        from neurobrain.segmentation import synthseg
+        with TemporaryDirectory() as work, patch("neurobrain.segmentation.shutil.which", return_value="/tool"), patch("neurobrain.segmentation.run_tool") as run:
+            with self.assertRaises(RuntimeError):
+                synthseg("/input.nii.gz", work, parc=True)
+            self.assertIn("--parc", run.call_args.args[0])
+            with self.assertRaises(RuntimeError):
+                synthseg("/input.nii.gz", work)
+            self.assertNotIn("--parc", run.call_args.args[0])

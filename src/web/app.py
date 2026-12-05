@@ -10,6 +10,7 @@ from trame.widgets import html, vtk as vtk_widgets, vuetify3 as v
 from neurobrain.pipeline import prepare
 from neurobrain.slices import slice_png, window_bounds
 from neurobrain.segmentation import Cancelled
+from neurobrain.labels import hierarchy
 
 def bounded(value, low, high, default):
     try:
@@ -34,8 +35,8 @@ def main(*, open_browser=True):
     actors, dataset = {}, {}
     cancel = Event()
     running = False
-    state.update(dict(source="", mask="", cpu=True, robust=False, confirm=False, aseg=False,
-        busy=False, status="Wskaż lokalny plik lub katalog MRI", structures=[], selected=[],
+    state.update(dict(source="", mask="", cpu=True, robust=False, parc=False, confirm=False, aseg=False,
+        busy=False, status="Wskaż lokalny plik lub katalog MRI", structures=[], selected=[], groups=[], search="",
         opacity=1.0, alpha=.35, qc="Brak wyniku", ix=0, iy=0, iz=0, nx=0, ny=0, nz=0, sx="", sy="", sz="", position=""))
 
     def refresh():
@@ -72,7 +73,18 @@ def main(*, open_browser=True):
         state.selected = list(actors)
 
     def isolate_group(group):
-        state.selected = [s["id"] for s in state.structures if s["group"] == group]
+        state.selected = [s["id"] for s in dataset.get("items", []) if s["group"] == group]
+
+    def isolate_ids(ids):
+        if isinstance(ids, list):
+            state.selected = [label for label in actors if label in ids]
+
+    def toggle_ids(ids):
+        if not isinstance(ids, list):
+            return
+        current = set(label for label in actors if label in (state.selected or []))
+        target = set(label for label in actors if label in ids)
+        state.selected = sorted(current - target if target <= current else current | target)
 
     def reset_camera():
         renderer.ResetCamera()
@@ -91,7 +103,8 @@ def main(*, open_browser=True):
         actors.clear()
         dataset.clear()
         with state:
-            state.structures, state.selected = [], []
+            state.structures, state.selected, state.groups = [], [], []
+            state.search = ""
             state.sx = state.sy = state.sz = state.position = ""
             state.source = state.mask = ""
             state.ix = state.iy = state.iz = state.nx = state.ny = state.nz = 0
@@ -111,7 +124,7 @@ def main(*, open_browser=True):
         try:
             report = {}
             data,labels,affine,items,meshes = await asyncio.to_thread(
-                prepare,state.source,state.mask,cpu=state.cpu is True,robust=state.robust is True,
+                prepare,state.source,state.mask,cpu=state.cpu is True,robust=state.robust is True,parc=state.parc is True,
                 confirm_alignment=state.confirm is True,aseg=state.aseg is True,
                 cancel=cancel,report=report)
             if cancel.is_set():
@@ -139,6 +152,8 @@ def main(*, open_browser=True):
                            bounds=bounds,spacing=np.linalg.norm(affine[:3,:3],axis=0),cache={})
             with state:
                 state.structures=items
+                state.groups=hierarchy(items)
+                state.search=""
                 state.selected=list(actors)
                 state.nx,state.ny,state.nz=[n-1 for n in data.shape]
                 state.ix,state.iy,state.iz=[n//2 for n in data.shape]
@@ -175,7 +190,8 @@ def main(*, open_browser=True):
                     with v.VCol():
                         v.VCheckbox(label="Potwierdzam wspólną przestrzeń maski",v_model=("confirm",),disabled=("busy",))
                     with v.VCol():
-                        v.VCheckbox(label="Maska z etykietami FreeSurfer aseg",v_model=("aseg",),disabled=("busy",))
+                        v.VCheckbox(label="Maska z etykietami FreeSurfer aseg/aparc",v_model=("aseg",),disabled=("busy",))
+                v.VCheckbox(label="Parcelacja korowa SynthSeg (opcja --parc)",v_model=("parc",),disabled=("busy",))
                 v.VBtn("Import / segmentacja",click=run_job,disabled=("busy",))
                 v.VBtn("Anuluj",click=cancel_job,disabled=("!busy",))
                 v.VBtn("Wyczyść sesję",click=clear_session,disabled=("busy",))
@@ -187,9 +203,21 @@ def main(*, open_browser=True):
                         v.VBtn("Wszystkie",click=select_all)
                         v.VBtn("Lewa",click=(isolate_group,"['Lewa']"))
                         v.VBtn("Prawa",click=(isolate_group,"['Prawa']"))
+                        v.VTextField(label="Szukaj struktury PL/EN lub ID",v_model=("search",),clearable=True,density="compact",hide_details=True)
+                        with html.Div(style="max-height: 220px; overflow:auto"):
+                            with html.Div(v_for="group in groups",key="group.name"):
+                                with html.Details(open=True):
+                                    html.Summary("{{ group.name }}")
+                                    v.VBtn("Izoluj grupę",click=(isolate_ids,"[group.ids]"),size="x-small")
+                                    v.VBtn("Przełącz grupę",click=(toggle_ids,"[group.ids]"),size="x-small")
+                                    with html.Div(v_for="region in group.regions",key="region.name",style="padding-left:12px"):
+                                        html.Span("{{ region.name }} ")
+                                        v.VBtn("Izoluj",click=(isolate_ids,"[region.ids]"),size="x-small")
+                                        v.VBtn("Przełącz",click=(toggle_ids,"[region.ids]"),size="x-small")
                         v.VSlider(label="Przezroczystość",v_model=("opacity",),min=0,max=1,step=.05)
                         with html.Div(style="max-height: 480px; overflow:auto"):
-                            with html.Div(v_for="item in structures",key="item.id"):
+                            with html.Div(v_for="item in structures",key="item.id",v_show=("!search || (item.name + ' ' + item.id + ' ' + item.region).toLowerCase().includes(String(search).toLowerCase())",)):
+                                html.Small("{{ item.region }} | {{ item.scheme }} | ID {{ item.id }}")
                                 v.VCheckbox(v_model=("selected",),value=("item.id",),label=("item.name",),color=("item.color",),density="compact",hide_details=True)
                                 html.Small("{{ item.volume_mm3.toFixed(1) }} mm³ | {{ item.surface_mm2.toFixed(1) }} mm²")
                     with v.VCol(cols=8):

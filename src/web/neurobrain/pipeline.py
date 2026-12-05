@@ -7,7 +7,7 @@ from .imaging import (load_volume, convert_dicom, display_grid, align_labels,
                       validate_coverage, label_volumes)
 from .segmentation import synthseg, check_cancel
 from .geometry import mesh_for_label, render_mesh, surface_area
-from .labels import structure
+from .labels import structure, cortical_label, LUT_VERSION
 
 MAX_SCENE_POLYS = 1_000_000
 
@@ -27,7 +27,7 @@ def input_path(value, *, directory=False):
     return path
 
 
-def prepare(source, mask="", *, cpu=True, robust=False, confirm_alignment=False,
+def prepare(source, mask="", *, cpu=True, robust=False, parc=False, confirm_alignment=False,
             aseg=False, cancel=None, report=None):
     check_cancel(cancel)
     source = input_path(source, directory=True)
@@ -40,7 +40,7 @@ def prepare(source, mask="", *, cpu=True, robust=False, confirm_alignment=False,
         image = load_volume(path)
         check_cancel(cancel)
         if automatic:
-            mask_path = synthseg(path, work, cpu=cpu, robust=robust, cancel=cancel, report=report)
+            mask_path = synthseg(path, work, cpu=cpu, robust=robust, parc=parc, cancel=cancel, report=report)
         elif report is not None:
             report.update(engine="Maska importowana", qc={})
         labels = load_volume(mask_path, labels=True)
@@ -51,6 +51,10 @@ def prepare(source, mask="", *, cpu=True, robust=False, confirm_alignment=False,
         overlay = align_labels(labels, grid, allow_resample=True)
         data = np.asarray(labels.dataobj)
         volumes = label_volumes(labels)
+        if automatic and parc and not any(cortical_label(label) for label in volumes):
+            raise ValueError("Żądano parcelacji, lecz wynik nie zawiera rozpoznanych etykiet aparc")
+        if report is not None:
+            report["label_dictionary"] = LUT_VERSION if automatic or aseg else "generic"
         if not set(volumes).issubset(set(np.unique(overlay))):
             raise ValueError("Utrata etykiet w siatce MPR")
         if len(volumes) > 256:
