@@ -57,7 +57,7 @@ Zaznacz `[x]` wyłącznie po potwierdzeniu kryterium, dodając na końcu ` | evi
 | T03 | SynthSeg i QC | Adapter, runtime niezweryfikowany |
 | T04 | Siatki 3D i geometria | Kod prototypu, testy otwarte |
 | T05 | Trame i VTK.js | Kod prototypu, test przeglądarki otwarty |
-| T06 | Atlasy i hierarchia | Implementacja --parc i hierarchii aparc; rzeczywisty MRI, rejestracja atlasów i walidacja otwarte |
+| T06 | Atlasy i hierarchia | --parc, hierarchia aparc, opcjonalny adapter SyN i osobny tryb atlasu; testy nowego adaptera i walidacja rzeczywistych atlasów otwarte |
 | T07 | Synchronizacja 3D–MRI | Plan |
 | T08 | Morfometria i eksport | Objętość i pole zaimplementowane, eksport plan |
 | T09 | Walidacja naukowa | Plan |

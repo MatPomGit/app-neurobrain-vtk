@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+- T06: opcjonalna rejestracja dyskretnego atlasu ANTsPy SyN, jawne pochodzenie ROI, lokalny słownik, oddzielne środowisko i test fantomowy.
+
 - T06: opcjonalny tryb SynthSeg --parc, słownik aparc PL/EN, hierarchia półkula/region, wyszukiwanie oraz testy syntetyczne. Rzeczywista parcelacja pozostaje do weryfikacji.
 
 - 2026-12-05: pierwszy prototyp importu MRI, integracji SynthSeg, geometrii VTK, MPR oraz lokalnego UI Trame. Dodano testy syntetyczne i dokumentację. Testy runtime i walidacja naukowa pozostają otwarte. Zachowano bramkę wydania szablonu.

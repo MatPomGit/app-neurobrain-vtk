@@ -59,3 +59,12 @@ jobs:
         env:
           LIBGL_ALWAYS_SOFTWARE: "1"
         run: python tests/browser_smoke.py
+      - name: Install isolated optional atlas runtime
+        run: |
+          python -m venv "$RUNNER_TEMP/neurobrain-ants"
+          "$RUNNER_TEMP/neurobrain-ants/bin/python" -m pip install --disable-pip-version-check -r requirements-atlas.txt
+          "$RUNNER_TEMP/neurobrain-ants/bin/python" -m pip check
+      - name: Register synthetic atlas (actual ANTsPy)
+        env:
+          NEUROBRAIN_ANTS_PYTHON: ${{ runner.temp }}/neurobrain-ants/bin/python
+        run: python tests/atlas_smoke.py

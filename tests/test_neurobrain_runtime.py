@@ -232,3 +232,43 @@ class NeuroBrainTests(unittest.TestCase):
             with self.assertRaises(RuntimeError):
                 synthseg("/input.nii.gz", work)
             self.assertNotIn("--parc", run.call_args.args[0])
+
+    def test_atlas_lut_and_explicit_mode(self):
+        import os
+        from unittest.mock import patch
+        from neurobrain.atlas import atlas_names
+        from neurobrain.pipeline import prepare
+        with TemporaryDirectory() as work, patch.dict(os.environ, {"NEUROBRAIN_DATA_ROOT":work}):
+            root=Path(work)
+            source=root/"source.nii.gz"
+            source.touch()
+            lut=root/"lut.json"
+            lut.write_text('{"17":"ROI A"}')
+            self.assertEqual(atlas_names(lut), {17:"ROI A"})
+            for bad in ('{"0":"background"}','{"017":"wrong"}','{"17":42}','[]'):
+                lut.write_text(bad)
+                with self.assertRaises(ValueError):
+                    atlas_names(lut)
+            with self.assertRaisesRegex(ValueError, "Atlas wymaga"):
+                prepare(str(source), atlas_template=str(source))
+            with self.assertRaisesRegex(ValueError, "Atlas wymaga"):
+                prepare(str(source), str(source), atlas_template=str(source),
+                        atlas_mask=str(source), atlas_confirm=True)
+
+    def test_atlas_rejects_mismatched_template_before_worker(self):
+        import os
+        import numpy as np
+        import nibabel as nib
+        from unittest.mock import patch
+        from neurobrain.atlas import register_atlas
+        with TemporaryDirectory() as work, patch.dict(os.environ, {"NEUROBRAIN_ANTS_PYTHON":sys.executable}), patch("neurobrain.atlas.run_tool") as run:
+            root=Path(work)
+            image=nib.Nifti1Image(np.arange(64,dtype=np.float32).reshape(4,4,4),np.eye(4))
+            image.header.set_xyzt_units("mm")
+            nib.save(image,root/"template.nii.gz")
+            mask=nib.Nifti1Image(np.ones((4,4,4),dtype=np.uint16),np.diag([2.,2.,2.,1.]))
+            mask.header.set_xyzt_units("mm")
+            nib.save(mask,root/"atlas.nii.gz")
+            with self.assertRaisesRegex(ValueError, "identyczną siatkę"):
+                register_atlas(image,root/"template.nii.gz",root/"atlas.nii.gz",root)
+            run.assert_not_called()
