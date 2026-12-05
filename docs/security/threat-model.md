@@ -5,3 +5,5 @@ Stan: projekt kontroli i częściowa implementacja; brak niezależnej weryfikacj
 Kontrole: ograniczenie liczby wokseli i etykiet; subprocess z listą argumentów, bez shell; timeout, brak surowych logów; prywatny katalog tymczasowy; brak automatycznego pobierania modeli. Kontrola PHI DICOM, defacing, limity RAM/VRAM, obsługa awarii, przegląd licencji i testy sieciowe nadal wymagane. Nie używać klinicznie.
 
 E4: wejście ograniczone do jawnego katalogu danych (domyślnie katalog domowy), bez ścieżek względnych; limity rozmiaru i sceny, anulowanie grupy procesu oraz czyszczenie stanu. To nie jest izolacja systemowa ani autoryzacja WebSocket. Dane identyfikowalne pozostają niedopuszczone do czasu kontroli bezpieczeństwa.
+
+Kontrola drzewa DICOM przed konwersją odrzuca dowiązania, pliki specjalne oraz nadmierny rozmiar i liczbę wpisów. Nie zabezpiecza przed równoczesną podmianą plików przez lokalny proces (TOCTOU); źródło musi pozostawać stabilne i zaufane.

@@ -1,7 +1,9 @@
 """Volume geometry and explicit label alignment; all physical coordinates are RAS mm."""
 from pathlib import Path
+import os
+import stat
 import shutil
-from .segmentation import run_tool
+from .segmentation import run_tool, check_cancel
 from scipy.ndimage import affine_transform
 import numpy as np
 import nibabel as nib
@@ -39,8 +41,36 @@ def load_volume(path, *, labels=False):
     result.header.set_xyzt_units("mm")
     return result
 
+def validate_dicom_directory(directory, cancel=None):
+    """Reject links, special files and excessive input before invoking dcm2niix."""
+    count = 0
+    size = 0
+
+    def walk_error(_):
+        raise ValueError("Nie można odczytać katalogu DICOM")
+
+    for root, dirs, files in os.walk(directory, followlinks=False, onerror=walk_error):
+        check_cancel(cancel)
+        for name in dirs + files:
+            path = Path(root) / name
+            info = path.lstat()
+            count += 1
+            if count > 20_000:
+                raise ValueError("Zbyt wiele wpisów w katalogu DICOM")
+            if stat.S_ISDIR(info.st_mode):
+                continue
+            if not stat.S_ISREG(info.st_mode) or info.st_nlink != 1:
+                raise ValueError("DICOM: dowiązanie lub niedozwolony typ pliku")
+            size += info.st_size
+            if size > 4 * 1024**3:
+                raise ValueError("Zbyt duży katalog DICOM")
+    if size == 0:
+        raise ValueError("Pusty katalog DICOM")
+
+
 def convert_dicom(directory, workspace, cancel=None):
     """Only one converted volume is accepted; no implicit selection."""
+    validate_dicom_directory(directory, cancel)
     exe = shutil.which("dcm2niix")
     if not exe:
         raise RuntimeError("Zainstaluj lokalnie dcm2niix")

@@ -21,7 +21,7 @@ def bounded(value, low, high, default):
     return default
 
 
-def main():
+def main(*, open_browser=True):
     if len(sys.argv)>1:
         raise SystemExit("Uruchom bez argumentów; import ścieżki w przeglądarce.")
     server = get_server(client_type="vue3")
@@ -206,7 +206,7 @@ def main():
                             html.Div(name+" (RAS)")
                             html.Img(src=(image,),style="width:100%;max-height:320px;object-fit:contain")
                             v.VSlider(v_model=(idx,),min=0,max=(maximum,),step=1)
-    server.start(host="127.0.0.1",port=8080,open_browser=True)
+    server.start(host="127.0.0.1",port=8080,open_browser=open_browser)
 
 if __name__=="__main__":
     main()

@@ -138,3 +138,71 @@ class NeuroBrainTests(unittest.TestCase):
         self.assertEqual(bounded("nan",0,10,5),5)
         self.assertEqual(bounded(-1,0,10,5),0)
         self.assertEqual(bounded(99,0,10,5),10)
+
+    def test_dicom_rejects_recursive_links_before_converter(self):
+        from unittest.mock import patch
+        from neurobrain.imaging import convert_dicom, validate_dicom_directory
+        with TemporaryDirectory() as work:
+            root = Path(work)
+            source = root / "series"
+            nested = source / "nested"
+            nested.mkdir(parents=True)
+            regular = nested / "slice.dcm"
+            regular.write_bytes(b"synthetic fixture")
+            validate_dicom_directory(source)
+            outside = root / "outside.dcm"
+            outside.write_bytes(b"not part of series")
+            with patch("neurobrain.imaging.run_tool") as run:
+                for target in (outside, root, root / "missing"):
+                    link = nested / "link"
+                    link.symlink_to(target)
+                    with self.assertRaisesRegex(ValueError, "dowiązanie"):
+                        convert_dicom(source, root)
+                    link.unlink()
+                run.assert_not_called()
+
+    def test_dicom_rejects_special_file_and_hardlink(self):
+        import os
+        from neurobrain.imaging import validate_dicom_directory
+        with TemporaryDirectory() as work:
+            root = Path(work)
+            original = root / "slice.dcm"
+            original.write_bytes(b"synthetic")
+            hard = root / "hard.dcm"
+            os.link(original, hard)
+            with self.assertRaises(ValueError):
+                validate_dicom_directory(root)
+            hard.unlink()
+            os.mkfifo(root / "fifo")
+            with self.assertRaises(ValueError):
+                validate_dicom_directory(root)
+
+    def test_cancel_running_process(self):
+        import os
+        import time
+        from concurrent.futures import ThreadPoolExecutor
+        from threading import Event
+        from neurobrain.segmentation import run_tool, Cancelled
+        with TemporaryDirectory() as work:
+            marker = Path(work) / "ready"
+            code = ("import os,sys,time; from pathlib import Path; "
+                    "Path(sys.argv[1]).write_text(str(os.getpid())); time.sleep(60)")
+            event = Event()
+            with ThreadPoolExecutor(max_workers=1) as pool:
+                future = pool.submit(run_tool, [sys.executable, "-c", code, str(marker)], 12, event)
+                try:
+                    deadline = time.monotonic() + 5
+                    while time.monotonic() < deadline:
+                        if marker.exists() and marker.stat().st_size:
+                            break
+                        time.sleep(.05)
+                    self.assertTrue(marker.exists() and marker.stat().st_size)
+                    pid = int(marker.read_text())
+                    os.kill(pid, 0)
+                    event.set()
+                    with self.assertRaises(Cancelled):
+                        future.result(timeout=6)
+                    with self.assertRaises(ProcessLookupError):
+                        os.kill(pid, 0)
+                finally:
+                    event.set()

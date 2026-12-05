@@ -53,3 +53,9 @@ jobs:
         run: python -c "import numpy, scipy, nibabel, vtk, trame, PIL; from trame.widgets import vuetify3"
       - name: Run unit, smoke and negative tests
         run: python -m unittest discover -s tests -v
+      - name: Install Chromium for synthetic browser smoke
+        run: python -m playwright install chromium
+      - name: Run real browser smoke (synthetic data only)
+        env:
+          LIBGL_ALWAYS_SOFTWARE: "1"
+        run: python tests/browser_smoke.py
