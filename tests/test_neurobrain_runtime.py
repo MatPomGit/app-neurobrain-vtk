@@ -65,6 +65,19 @@ class NeuroBrainTests(unittest.TestCase):
             self.assertEqual(set(meshes),{17})
             self.assertEqual(image.shape,overlay.shape)
 
+    def test_demo_end_to_end_has_two_visible_labels(self):
+        import numpy as np
+        from neurobrain.pipeline import prepare_demo
+        from neurobrain.slices import slice_png
+        data, overlay, affine, items, meshes = prepare_demo()
+        self.assertEqual(data.shape, overlay.shape)
+        self.assertEqual(set(np.unique(overlay)), {0, 1, 2})
+        self.assertEqual(set(meshes), {1, 2})
+        self.assertTrue(all(mesh.GetNumberOfPolys() > 0 for mesh in meshes.values()))
+        self.assertAlmostEqual(items[0]["volume_mm3"], items[1]["volume_mm3"])
+        self.assertTrue(slice_png(data, overlay, 2, data.shape[2] // 2, {}).startswith("data:image/png;base64,"))
+        np.testing.assert_array_equal(np.diag(affine), np.ones(4))
+
     def test_construct_trame_ui(self):
         from unittest.mock import patch
         from app import main

@@ -7,7 +7,7 @@ import vtk
 from trame.app import get_server
 from trame.ui.vuetify3 import SinglePageLayout
 from trame.widgets import html, vtk as vtk_widgets, vuetify3 as v
-from neurobrain.pipeline import prepare
+from neurobrain.pipeline import prepare, prepare_demo
 from neurobrain.slices import slice_png, window_bounds
 from neurobrain.segmentation import Cancelled
 from neurobrain.labels import hierarchy
@@ -115,7 +115,7 @@ def main(*, open_browser=True):
             state.status = "Sesja wyczyszczona"
         ctrl.view_update()
 
-    async def run_job():
+    async def run_job(*, demo=False):
         nonlocal running
         if running:
             return
@@ -126,16 +126,21 @@ def main(*, open_browser=True):
         state.flush()
         try:
             report = {}
-            use_atlas = state.atlas_mode is True
+            use_atlas = not demo and state.atlas_mode is True
             if use_atlas and (not state.atlas_template or not state.atlas_mask or state.atlas_confirm is not True):
                 raise ValueError("Brak wymaganych pól atlasu")
-            data,labels,affine,items,meshes = await asyncio.to_thread(
-                prepare,state.source,"" if use_atlas else state.mask,cpu=state.cpu is True,robust=state.robust is True,parc=state.parc is True,
-                confirm_alignment=state.confirm is True,aseg=state.aseg is True,
-                cancel=cancel,report=report,
-                atlas_template=state.atlas_template if use_atlas else "",
-                atlas_mask=state.atlas_mask if use_atlas else "",
-                atlas_lut=state.atlas_lut if use_atlas else "", atlas_confirm=state.atlas_confirm is True)
+            if demo:
+                scene = await asyncio.to_thread(prepare_demo, cancel=cancel)
+                report["provenance"] = "synthetic_demo"
+            else:
+                scene = await asyncio.to_thread(
+                    prepare,state.source,"" if use_atlas else state.mask,cpu=state.cpu is True,robust=state.robust is True,parc=state.parc is True,
+                    confirm_alignment=state.confirm is True,aseg=state.aseg is True,
+                    cancel=cancel,report=report,
+                    atlas_template=state.atlas_template if use_atlas else "",
+                    atlas_mask=state.atlas_mask if use_atlas else "",
+                    atlas_lut=state.atlas_lut if use_atlas else "", atlas_confirm=state.atlas_confirm is True)
+            data, labels, affine, items, meshes = scene
             if cancel.is_set():
                 raise Cancelled("Anulowano zadanie")
             bounds = await asyncio.to_thread(window_bounds, data)
@@ -171,11 +176,12 @@ def main(*, open_browser=True):
                 state.qc = ("QC silnika (bez progu akceptacji): " +
                             ", ".join(f"{key}: {value:.3f}" for key,value in scores.items())
                             if scores else "QC: brak dostępnych ocen silnika")
-                state.provenance = {"registered_atlas": "Atlas po rejestracji — nie segmentacja osobnicza. Objętości i pola dotyczą zdeformowanych ROI.", "model_prediction": "Predykcja modelu", "imported_mask": "Maska importowana"}.get(report.get("provenance"), "")
+                state.provenance = {"registered_atlas": "Atlas po rejestracji — nie segmentacja osobnicza. Objętości i pola dotyczą zdeformowanych ROI.", "model_prediction": "Predykcja modelu", "imported_mask": "Maska importowana", "synthetic_demo": "Syntetyczny fantom geometryczny. Bez danych MRI i bez segmentacji."}.get(report.get("provenance"), "")
                 if use_atlas:
                     lost = report.get("lost_labels", [])
                     state.qc = "ANTsPy SyN: wymagane wzrokowe QC; utracone ID: " + (", ".join(map(str, lost)) if lost else "brak")
-                state.status=f"Gotowe: {len(items)} etykiet. Wynik wymaga kontroli neuroanatomicznej."
+                state.status = (f"Demo: {len(items)} etykiety." if demo else
+                                f"Gotowe: {len(items)} etykiet. Wynik wymaga kontroli neuroanatomicznej.")
             refresh()
             reset_camera()
         except Cancelled:
@@ -188,6 +194,9 @@ def main(*, open_browser=True):
             running = False
             state.busy=False
             state.flush()
+
+    async def run_demo():
+        await run_job(demo=True)
 
     with SinglePageLayout(server) as layout:
         layout.title.set_text("NeuroBrain VTK | Badania, nie diagnostyka")
@@ -212,6 +221,7 @@ def main(*, open_browser=True):
                     with v.VCol():
                         v.VCheckbox(label="Maska z etykietami FreeSurfer aseg/aparc",v_model=("aseg",),disabled=("busy || atlas_mode",))
                 v.VCheckbox(label="Parcelacja korowa SynthSeg (opcja --parc)",v_model=("parc",),disabled=("busy || atlas_mode",))
+                v.VBtn("Otwórz demo syntetyczne",click=run_demo,disabled=("busy",))
                 v.VBtn("Import / segmentacja",click=run_job,disabled=("busy",))
                 v.VBtn("Anuluj",click=cancel_job,disabled=("!busy",))
                 v.VBtn("Wyczyść sesję",click=clear_session,disabled=("busy",))

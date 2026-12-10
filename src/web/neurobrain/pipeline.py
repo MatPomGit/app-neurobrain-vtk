@@ -60,36 +60,65 @@ def prepare(source, mask="", *, cpu=True, robust=False, parc=False, confirm_alig
             report.update(engine="Maska importowana", qc={})
         if not atlas_mode:
             labels = load_volume(mask_path, labels=True)
-        aligned = align_labels(labels, image, allow_resample=automatic or confirm_alignment)
-        validate_coverage(labels, image, aligned)
-        del aligned
-        grid = display_grid(image)
-        overlay = align_labels(labels, grid, allow_resample=True)
-        data = np.asarray(labels.dataobj)
-        volumes = label_volumes(labels)
-        if automatic and parc and not any(cortical_label(label) for label in volumes):
-            raise ValueError("Żądano parcelacji, lecz wynik nie zawiera rozpoznanych etykiet aparc")
         if report is not None:
             report["label_dictionary"] = "user_atlas" if atlas_mode else (LUT_VERSION if automatic or aseg else "generic")
-        if not set(volumes).issubset(set(np.unique(overlay))):
-            raise ValueError("Utrata etykiet w siatce MPR")
-        if len(volumes) > 256:
-            raise ValueError("Maksymalnie 256 niezerowych etykiet")
-        items, meshes = [], {}
-        budget = MAX_SCENE_POLYS
-        per_label = min(120_000, budget // len(volumes))
-        for label, volume in volumes.items():
-            check_cancel(cancel)
-            raw = mesh_for_label(data, labels.affine, label)
-            item = structure(label, not atlas_mode and (automatic or aseg))
-            if atlas_mode:
-                item.update(name=names.get(label, f"Atlas ROI {label}"), scheme="registered_atlas", region="Atlas")
-            item.update(volume_mm3=volume, surface_mm2=surface_area(raw))
-            items.append(item)
-            mesh = render_mesh(raw, limit=per_label)
-            budget -= mesh.GetNumberOfPolys()
-            if budget < 0:
-                raise ValueError("Przekroczono budżet wielokątów sceny")
-            meshes[label] = mesh
+        return prepare_scene(image, labels, allow_resample=automatic or confirm_alignment,
+                             freesurfer=not atlas_mode and (automatic or aseg),
+                             atlas=names if atlas_mode else None,
+                             require_parcellation=automatic and parc, cancel=cancel)
+
+
+def prepare_scene(image, labels, *, allow_resample=False, freesurfer=False,
+                  atlas=None, require_parcellation=False, cancel=None):
+    """Build the same scene from either local inputs or an in-memory demo."""
+    check_cancel(cancel)
+    aligned = align_labels(labels, image, allow_resample=allow_resample)
+    validate_coverage(labels, image, aligned)
+    del aligned
+    grid = display_grid(image)
+    overlay = align_labels(labels, grid, allow_resample=True)
+    data = np.asarray(labels.dataobj)
+    volumes = label_volumes(labels)
+    if require_parcellation and not any(cortical_label(label) for label in volumes):
+        raise ValueError("Żądano parcelacji, lecz wynik nie zawiera rozpoznanych etykiet aparc")
+    if not set(volumes).issubset(set(np.unique(overlay))):
+        raise ValueError("Utrata etykiet w siatce MPR")
+    if len(volumes) > 256:
+        raise ValueError("Maksymalnie 256 niezerowych etykiet")
+    items, meshes = [], {}
+    budget = MAX_SCENE_POLYS
+    per_label = min(120_000, budget // len(volumes))
+    for label, volume in volumes.items():
         check_cancel(cancel)
-        return np.asarray(grid.dataobj), overlay, grid.affine, items, meshes
+        raw = mesh_for_label(data, labels.affine, label)
+        item = structure(label, freesurfer)
+        if atlas is not None:
+            item.update(name=atlas.get(label, f"Atlas ROI {label}"), scheme="registered_atlas", region="Atlas")
+        item.update(volume_mm3=volume, surface_mm2=surface_area(raw))
+        items.append(item)
+        mesh = render_mesh(raw, limit=per_label)
+        budget -= mesh.GetNumberOfPolys()
+        if budget < 0:
+            raise ValueError("Przekroczono budżet wielokątów sceny")
+        meshes[label] = mesh
+    check_cancel(cancel)
+    return np.asarray(grid.dataobj), overlay, grid.affine, items, meshes
+
+
+
+def prepare_demo(*, cancel=None):
+    """Build a reproducible geometric phantom with no files or patient data."""
+    from nibabel import Nifti1Image
+
+    x, y, z = np.ogrid[-16:17, -16:17, -16:17]
+    field = (x / 13) ** 2 + (y / 11) ** 2 + (z / 10) ** 2
+    data = np.maximum(0, 1 - field).astype(np.float32)
+    labels = np.zeros(data.shape, dtype=np.uint16)
+    labels[((x - 5) / 4) ** 2 + (y / 5) ** 2 + (z / 5) ** 2 <= 1] = 1
+    labels[((x + 5) / 4) ** 2 + (y / 5) ** 2 + (z / 5) ** 2 <= 1] = 2
+    affine = np.eye(4)
+    affine[:3, 3] = -16
+    image, mask = Nifti1Image(data, affine), Nifti1Image(labels, affine)
+    for volume in (image, mask):
+        volume.header.set_xyzt_units("mm")
+    return prepare_scene(image, mask, cancel=cancel)
